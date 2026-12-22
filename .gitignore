@@ -1,0 +1,10 @@
+# 本地二进制与 Alertmanager 运行时数据（按 README 说明自行获取/重新生成）
+/bin/
+/data/
+
+# macOS 与临时截图
+.DS_Store
+.screenshots/
+
+# 工具运行时注入的内部脚本
+.github/modernize/

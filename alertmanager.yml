@@ -1,0 +1,26 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  # 兜底接收器：不匹配任何子路由的告警发到这里，即直接丢弃
+  receiver: "blackhole"
+  group_by: ["alertname", "job"]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+  routes:
+    # 只有 group_name="kos" 的告警才会进入 hxia-transporter
+    - receiver: "hxia-transporter"
+      matchers:
+        - 'group_name="kos"'
+      # 命中后继续匹配后面的同级路由，不阻断其它 receiver 收到同一条告警
+      continue: true
+
+receivers:
+  - name: "hxia-transporter"
+    webhook_configs:
+      - url: "http://127.0.0.1:5001/alerts"
+        send_resolved: true
+  # 空接收器，无任何集成配置，用于静默丢弃不匹配的告警
+  - name: "blackhole"

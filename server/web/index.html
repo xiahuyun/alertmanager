@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="10">
+<title>Alertmanager 接收端</title>
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --border: #e3e6ea;
+    --text: #1f2328;
+    --muted: #6b7280;
+    --firing: #c62828;
+    --resolved: #2e7d32;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 -apple-system, "SF Mono", "Helvetica Neue", "PingFang SC", sans-serif;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  .meta, .empty { color: var(--muted); font-size: 12px; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  .stats {
+    display: flex; flex-wrap: wrap; gap: 12px;
+    margin: 16px 0 20px;
+  }
+  .stat {
+    flex: 1 1 150px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 14px;
+  }
+  .stat .num { display: block; font-size: 22px; font-weight: 600; }
+  .stat .label { color: var(--muted); font-size: 12px; }
+  section {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; margin-bottom: 16px;
+    overflow-x: auto;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  code { font-family: "SF Mono", Menlo, monospace; font-size: 12px; word-break: break-all; }
+  .tag {
+    display: inline-block; padding: 0 6px; border-radius: 4px;
+    font-size: 11px; border: 1px solid currentColor;
+  }
+  .firing { color: var(--firing); }
+  .resolved { color: var(--resolved); }
+  .nowrap { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Alertmanager 接收端</h1>
+  <div class="meta">
+    运行时长 {{ duration (.Now.Sub .StartedAt) }} ·
+    最近接收 {{ fmtTime .LastReceivedAt }} ·
+    页面每 10 秒自动刷新 ·
+    <a href="/api/state">/api/state</a>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><span class="num firing">{{ len .Firing }}</span><span class="label">正在告警</span></div>
+    <div class="stat"><span class="num resolved">{{ len .Resolved }}</span><span class="label">已恢复（保留）</span></div>
+    <div class="stat"><span class="num">{{ .TotalNotifications }}</span><span class="label">通知总数</span></div>
+    <div class="stat"><span class="num">{{ .FiringTotal }}</span><span class="label">累计 firing</span></div>
+    <div class="stat"><span class="num">{{ .ResolvedTotal }}</span><span class="label">累计 resolved</span></div>
+  </div>
+
+  <section>
+    <h2>正在告警</h2>
+    {{- if .Firing }}
+    <table>
+      <thead><tr><th>告警名</th><th>标签</th><th>摘要</th><th>开始时间</th><th>Fingerprint</th></tr></thead>
+      <tbody>
+      {{- range .Firing }}
+        <tr>
+          <td class="nowrap"><strong>{{ .AlertName }}</strong></td>
+          <td><code>{{ fmtLabels .Labels }}</code></td>
+          <td>{{ .Summary }}</td>
+          <td class="nowrap">{{ fmtTime .StartsAt }}</td>
+          <td><code>{{ .Fingerprint }}</code></td>
+        </tr>
+      {{- end }}
+      </tbody>
+    </table>
+    {{- else }}
+    <p class="empty">当前没有 firing 告警。</p>
+    {{- end }}
+  </section>
+
+  <section>
+    <h2>已恢复</h2>
+    {{- if .Resolved }}
+    <table>
+      <thead><tr><th>告警名</th><th>标签</th><th>摘要</th><th>开始时间</th><th>恢复时间</th></tr></thead>
+      <tbody>
+      {{- range .Resolved }}
+        <tr>
+          <td class="nowrap"><strong>{{ .AlertName }}</strong></td>
+          <td><code>{{ fmtLabels .Labels }}</code></td>
+          <td>{{ .Summary }}</td>
+          <td class="nowrap">{{ fmtTime .StartsAt }}</td>
+          <td class="nowrap resolved">{{ fmtTime .EndsAt }}</td>
+        </tr>
+      {{- end }}
+      </tbody>
+    </table>
+    {{- else }}
+    <p class="empty">还没有 resolved 通知。</p>
+    {{- end }}
+  </section>
+
+  <section>
+    <h2>最近通知</h2>
+    {{- if .Notifications }}
+    <table>
+      <thead><tr><th>接收时间</th><th>状态</th><th>分组</th><th>告警</th><th>groupKey</th></tr></thead>
+      <tbody>
+      {{- range .Notifications }}
+        <tr>
+          <td class="nowrap">{{ fmtTime .ReceivedAt }}</td>
+          <td class="nowrap"><span class="tag {{ .Status }}">{{ .Status }}</span></td>
+          <td><code>{{ fmtLabels .GroupLabels }}</code></td>
+          <td>
+            {{- range .Alerts }}<div><span class="tag {{ .Status }}">{{ .Status }}</span> {{ index .Labels "alertname" }} <code>{{ fmtLabels .Labels }}</code></div>{{- end }}
+            {{- if .TruncatedAlerts }}<div class="meta">另有 {{ .TruncatedAlerts }} 条被截断</div>{{- end }}
+          </td>
+          <td><code>{{ .GroupKey }}</code></td>
+        </tr>
+      {{- end }}
+      </tbody>
+    </table>
+    {{- else }}
+    <p class="empty">尚未收到任何通知，等待 Alertmanager 推送。</p>
+    {{- end }}
+  </section>
+</div>
+</body>
+</html>
