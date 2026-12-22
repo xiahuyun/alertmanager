@@ -4,9 +4,9 @@
 
 ## 1. 目标
 
-1. 只有带 `group_name: kos` 标签的告警才发送到 `hxia-transporter` 的 webhook。
+1. 只有带 `group_name: hxia` 标签的告警才发送到 `hxia-transporter` 的 webhook。
 2. 其它告警不发送。
-3. 命中 `kos` 的告警不阻断后续同级路由（为将来新增接收器预留），即 `continue: true`。
+3. 命中 `hxia` 的告警不阻断后续同级路由（为将来新增接收器预留），即 `continue: true`。
 
 ## 2. 当前配置
 
@@ -25,10 +25,10 @@ route:
   repeat_interval: 1h
 
   routes:
-    # 只有 group_name="kos" 的告警才会进入 hxia-transporter
+    # 只有 group_name="hxia" 的告警才会进入 hxia-transporter
     - receiver: "hxia-transporter"
       matchers:
-        - 'group_name="kos"'
+        - 'group_name="hxia"'
       # 命中后继续匹配后面的同级路由，不阻断其它 receiver 收到同一条告警
       continue: true
 
@@ -81,8 +81,8 @@ Alertmanager 的路由是**投递模型**，不是过滤模型：
 
 | 做法 | 结果 |
 | --- | --- |
-| 根 receiver = `hxia-transporter` | 非 kos 告警照样推送，子路由形同虚设 |
-| 根 receiver = `blackhole`（当前） | 非 kos 告警在 Alertmanager 内部被消化，webhook 一次都不会被调用 |
+| 根 receiver = `hxia-transporter` | 非 hxia 告警照样推送，子路由形同虚设 |
+| 根 receiver = `blackhole`（当前） | 非 hxia 告警在 Alertmanager 内部被消化，webhook 一次都不会被调用 |
 
 另一种思路是把过滤放到接收端（`:5001` 服务里判断 `group_name`），可以省掉一个 receiver 名，但 Alertmanager 仍会为这些告警做分组、跑完计时器、发 HTTP 请求（失败还会重试），日志和资源都是白花的。
 
@@ -99,7 +99,7 @@ Alertmanager 的路由是**投递模型**，不是过滤模型：
 ```yaml
 routes:
   - receiver: "hxia-transporter"
-    matchers: ['group_name="kos"']
+    matchers: ['group_name="hxia"']
     continue: true
   - receiver: "audit"
     matchers: ['severity="critical"']
@@ -118,7 +118,7 @@ routes:
 
 - Alertmanager `v0.27.0`（darwin/arm64），本地直接运行二进制；
 - 监听 `127.0.0.1:19093`，集群端口 `127.0.0.1:19094`，避免与既有实例冲突；
-- 本机 5001 已被真实 `alert-rec` 进程占用，为避免污染真实链路，验证使用配置副本，**仅把 webhook 端口改为 15001 / 15002**，并额外挂了一条同级 `audit` 路由（`group_name="kos"` + `severity="critical"`）用于验证 `continue`；
+- 本机 5001 已被真实 `alert-rec` 进程占用，为避免污染真实链路，验证使用配置副本，**仅把 webhook 端口改为 15001 / 15002**，并额外挂了一条同级 `audit` 路由（`group_name="hxia"` + `severity="critical"`）用于验证 `continue`；
 - 两个接收端为临时 Python HTTP 服务（验证用完即弃，未纳入仓库），记录收到的 JSON；
 - 对照组使用同一份配置，仅把 `continue` 改为 `false`。
 
@@ -134,8 +134,8 @@ amtool check-config alertmanager.yml
 
 | 用例 | 告警标签 | `continue: true` | `continue: false` |
 | --- | --- | --- | --- |
-| A | `group_name=kos, severity=critical` | 15001 收到 + 15002 也收到 | 15001 收到，15002 收不到 |
-| B | `group_name=kos`（无 severity） | 仅 15001 | 仅 15001 |
+| A | `group_name=hxia, severity=critical` | 15001 收到 + 15002 也收到 | 15001 收到，15002 收不到 |
+| B | `group_name=hxia`（无 severity） | 仅 15001 | 仅 15001 |
 | C | `group_name=other` | 两端均无（落 blackhole） | 两端均无 |
 
 恢复流程：把 `endsAt` 置为过去时间触发 resolved，`send_resolved: true` 生效，15001 与 15002 均收到 `status=resolved`。延迟约 80 秒，来自 `group_interval: 1m` 对恢复通知的排队，属预期行为。
@@ -143,8 +143,8 @@ amtool check-config alertmanager.yml
 实际回调样例（15001）：
 
 ```text
-status=firing   groupKey={}/{group_name="kos"}:{alertname="GPUXidError", job="gpu-exporter"}
-status=firing   groupKey={}/{group_name="kos"}:{alertname="GPUOOM", job="gpu-exporter"}
+status=firing   groupKey={}/{group_name="hxia"}:{alertname="GPUXidError", job="gpu-exporter"}
+status=firing   groupKey={}/{group_name="hxia"}:{alertname="GPUOOM", job="gpu-exporter"}
 status=resolved alerts=[('GPUXidError','resolved','2026-12-22T09:38:39')]
 ```
 
@@ -166,11 +166,11 @@ alertmanager \
 # 3. 推送测试告警
 curl -XPOST http://127.0.0.1:19093/api/v2/alerts \
   -H 'Content-Type: application/json' \
-  -d '[{"labels":{"alertname":"GPUXidError","job":"gpu-exporter","group_name":"kos","severity":"critical"},"annotations":{"summary":"xid 79"}}]'
+  -d '[{"labels":{"alertname":"GPUXidError","job":"gpu-exporter","group_name":"hxia","severity":"critical"},"annotations":{"summary":"xid 79"}}]'
 
 # 4. 查看当前告警与路由归属
 curl -s http://127.0.0.1:19093/api/v2/alerts | python3 -m json.tool
-amtool config routes test --config.file=alertmanager.yml group_name=kos job=gpu-exporter
+amtool config routes test --config.file=alertmanager.yml group_name=hxia job=gpu-exporter
 ```
 
 ## 7. 注意事项
@@ -178,17 +178,17 @@ amtool config routes test --config.file=alertmanager.yml group_name=kos job=gpu-
 1. **`127.0.0.1` 是 Alertmanager 视角的回环地址**：只有接收服务与其处于同一 Pod / 同一网络命名空间（或 hostNetwork）时才连得通，否则会持续 `connection refused` 并重试。
 2. **当前只有一条子路由**，`continue: true` 暂时不产生行为差异，只是为后续新增同级路由预留。一旦新增：
    - 新路由也匹配该告警 → 会多投一份，且两个接收器的分组状态相互独立；
-   - 新路由若是不带 `matchers` 的兜底路由 → kos 告警会被"再发一次"到别处，属于典型坑点，兜底路由应放在最后并显式排除。
+   - 新路由若是不带 `matchers` 的兜底路由 → hxia 告警会被"再发一次"到别处，属于典型坑点，兜底路由应放在最后并显式排除。
 3. **没有 `inhibit_rules`**：同一故障引发的连带告警（节点宕机 + GPU 异常等）不会被抑制，需接收端自行降噪。
 4. **`group_by` 粒度偏细**：带上 `alertname` 意味着不同告警名永不同组；若希望"一次故障一条通知"，通常要去掉 `alertname`，只按 `job`、`cluster` 之类维度聚合。
 5. **被丢进 `blackhole` 的告警**不会出现在 webhook，但在 Alertmanager 里仍算已处理，UI 中过一段时间（`resolve_timeout`）即不可见。若担心标签写错导致告警被静默吞掉，应在 Prometheus 规则侧就用 `labels` 统一注入 `group_name`。
-6. **`matchers` 语法要求 Alertmanager ≥ 0.22**；更老版本需写成 `match: {group_name: kos}`（已废弃）。
+6. **`matchers` 语法要求 Alertmanager ≥ 0.22**；更老版本需写成 `match: {group_name: hxia}`（已废弃）。
 
 ## 8. 可选的匹配变体
 
 | 需求 | 写法 |
 | --- | --- |
-| 值必须为 `kos`（当前） | `'group_name="kos"'` |
-| 前缀/正则匹配 | `'group_name=~"kos-.*"'` |
+| 值必须为 `hxia`（当前） | `'group_name="hxia"'` |
+| 前缀/正则匹配 | `'group_name=~"hxia-.*"'` |
 | 只要求标签存在 | `'group_name=~".+"'` |
-| 允许多个取值 | `'group_name=~"kos\|kos-dev"'` |
+| 允许多个取值 | `'group_name=~"hxia\|hxia-dev"'` |

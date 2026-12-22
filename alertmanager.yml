@@ -10,10 +10,10 @@ route:
   repeat_interval: 1h
 
   routes:
-    # 只有 group_name="kos" 的告警才会进入 hxia-transporter
+    # 只有 group_name="hxia" 的告警才会进入 hxia-transporter
     - receiver: "hxia-transporter"
       matchers:
-        - 'group_name="kos"'
+        - 'group_name="hxia"'
       # 命中后继续匹配后面的同级路由，不阻断其它 receiver 收到同一条告警
       continue: true
 

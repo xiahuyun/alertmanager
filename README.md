@@ -9,14 +9,14 @@ node_exporter :9100  ──┐
                        ├─ scrape ─→ Prometheus :9090 ──(alerting)──→ Alertmanager :9093
 Prometheus 自身 :9090 ─┘                                              │
                                                                      ├─ webhook → alert-receiver :5001/alerts
-                                                                     └─ blackhole（兜底丢弃非 kos 告警）
+                                                                     └─ blackhole（兜底丢弃非 hxia 告警）
 ```
 
 ## 目录结构
 
 ```text
 .
-├── alertmanager.yml        # Alertmanager 配置：kos 过滤 + 兜底黑洞 + continue
+├── alertmanager.yml        # Alertmanager 配置：hxia 过滤 + 兜底黑洞 + continue
 ├── bin/                    # 本地二进制目录（不入库，见下方说明）
 │   ├── alertmanager        # v0.28.1（darwin/arm64）
 │   ├── amtool              # v0.28.1，配置校验 / 查询 / 静默
@@ -92,8 +92,8 @@ Prometheus 与 node_exporter 的启动命令见 [docs/alerting-setup.md](docs/al
 
 完整说明见 [docs/alert-route-policy.md](docs/alert-route-policy.md)，核心只有三点：
 
-1. **过滤靠子路由 + 黑洞**：`group_name="kos"` 命中子路由后进入 `hxia-transporter`；其余告警落到根路由的 `blackhole`（无任何集成配置的空接收器）。Alertmanager 不允许"不投递"，丢弃只能用空接收器表达。
-2. **`continue: true`**：命中 kos 路由后不阻断后续同级路由，为将来新增接收器预留。当前只有一条子路由，因此暂时没有行为差异；新增兜底路由时要特别注意它会重复投递。
+1. **过滤靠子路由 + 黑洞**：`group_name="hxia"` 命中子路由后进入 `hxia-transporter`；其余告警落到根路由的 `blackhole`（无任何集成配置的空接收器）。Alertmanager 不允许"不投递"，丢弃只能用空接收器表达。
+2. **`continue: true`**：命中 hxia 路由后不阻断后续同级路由，为将来新增接收器预留。当前只有一条子路由，因此暂时没有行为差异；新增兜底路由时要特别注意它会重复投递。
 3. **一条告警只投一个 receiver**：路由按顺序深度优先匹配，首次命中即停止，`continue` 默认 `false`。
 
 ```yaml
@@ -101,7 +101,7 @@ route:
   receiver: "blackhole"          # 兜底：丢弃
   routes:
     - receiver: "hxia-transporter"
-      matchers: ['group_name="kos"']
+      matchers: ['group_name="hxia"']
       continue: true
 ```
 
@@ -128,7 +128,7 @@ route:
 ```bash
 # 手动注入一条告警（无需等 Prometheus 规则触发）
 curl -XPOST 127.0.0.1:9093/api/v2/alerts -H 'Content-Type: application/json' -d \
- '[{"labels":{"alertname":"ManualCheck","job":"gpu-exporter","group_name":"kos"},"annotations":{"summary":"manual"}}]'
+ '[{"labels":{"alertname":"ManualCheck","job":"gpu-exporter","group_name":"hxia"},"annotations":{"summary":"manual"}}]'
 
 # 观察接收端（group_wait 10s 后应出现 firing）
 tail -f /tmp/alert-receiver.log

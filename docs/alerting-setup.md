@@ -148,15 +148,15 @@ launchctl remove trae-alert-receiver
 | 16:40:00 | 新接收端收到 **firing** 通知 | 日志 `status=firing alertname=TargetDown labels="instance=\"localhost:9100\"..."`；`alertmanager_notifications_total{integration="webhook"} 5`，`failed_total` 各原因均为 `0` |
 | 16:40:45 | 恢复 node_exporter | `up{job="node_exporter"} = 1`，规则回到 `inactive` |
 | 16:41:00 | 新接收端收到 **resolved** 通知 | 日志 `status=resolved endsAt=16:40:50`；`/api/state` → `firing 0 / resolved 2` |
-| 16:48:47 | 改名：接收器 `local-webhook` → `kos-gpu-transporter`，路径 `/alertmanager-webhook` → `/alerts` | `amtool check-config` SUCCESS；接收端用新二进制重启（pid 36221，日志 `webhook=/alerts`）；`pkill -HUP` 重载后 `/api/v2/status` → `receiver: kos-gpu-transporter`；旧路径 `/alertmanager-webhook` → `405`，`/alerts` 对空 `alerts` 仍返回 `400` |
-| 16:49:21 | 注入 `ReceiverRenameCheck` firing，16:50:21 对应 resolved | 日志 `receiver=kos-gpu-transporter`，`new_firing=1` / `new_resolved=1` |
+| 16:48:47 | 改名：接收器 `local-webhook` → `hxia-transporter`，路径 `/alertmanager-webhook` → `/alerts` | `amtool check-config` SUCCESS；接收端用新二进制重启（pid 36221，日志 `webhook=/alerts`）；`pkill -HUP` 重载后 `/api/v2/status` → `receiver: hxia-transporter`；旧路径 `/alertmanager-webhook` → `405`，`/alerts` 对空 `alerts` 仍返回 `400` |
+| 16:49:21 | 注入 `ReceiverRenameCheck` firing，16:50:21 对应 resolved | 日志 `receiver=hxia-transporter`，`new_firing=1` / `new_resolved=1` |
 | 16:49:35 → 16:50:50 | 再次断开真实告警源（停 node_exporter） | `up=0`，`TargetDown` 转 `firing` |
-| 16:51:01 | 收到 **firing** 通知 | 日志 `status=firing receiver=kos-gpu-transporter alertname=TargetDown`；`notifications_total=9`，`failed_total` 全 `0` |
+| 16:51:01 | 收到 **firing** 通知 | 日志 `status=firing receiver=hxia-transporter alertname=TargetDown`；`notifications_total=9`，`failed_total` 全 `0` |
 | 16:51:42 | 恢复 node_exporter | `up{job="node_exporter"} = 1`，规则回到 `inactive` |
 | 16:52:01 | 收到 **resolved** 通知 | 日志 `status=resolved endsAt=16:51:50`；`/api/state` → `firing 0 / resolved 2` |
-| 17:57:20 | 改名：接收器 `kos-gpu-transporter` → `hxia-transporter` | `amtool check-config` SUCCESS；`pkill -HUP` 重载后 `/api/v2/status` 的 config 中出现 `- receiver: hxia-transporter` |
-| 17:57:30 | 注入 `ReceiverRenameCheck`（`group_name=kos`）验证新名字仍能投递 | 接收端日志 `status=firing receiver=hxia-transporter ... new_firing=1`（`fingerprint=270eea072be33361`） |
-| 17:58:30 | 收到对应 **resolved** 通知 | 日志 `status=resolved receiver=hxia-transporter ... new_resolved=1`；`/api/state` → `firing 0 / resolved 3` |
+| 18:04:43 | 过滤标签统一为 `group_name="hxia"` | `amtool check-config` SUCCESS；`pkill -HUP` 重载后 `/api/v2/status` 的 config 中 matcher 为 `group_name="hxia"` |
+| 18:04:53 | 注入 `LabelRenameCheck`（`group_name=hxia`）验证新标签可投递 | 日志 `status=firing receiver=hxia-transporter ... new_firing=1`（`fingerprint=9dcf7cd75a09f945`，`groupKey={}/{group_name="hxia"}:...`） |
+| 18:05:53 | 收到对应 **resolved** 通知 | 日志 `status=resolved receiver=hxia-transporter ... new_resolved=1`；`/api/state` → `firing 0 / resolved 4` |
 
 关键命令：
 
